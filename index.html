@@ -379,10 +379,10 @@ function startApp(data) {
   $('#app').hidden = false;
   // Keep the Alexa session alive while the page is open (it ends after a period without messages).
   setInterval(() => rpc('ping').catch(() => {}), 4 * 60 * 1000);
-  rpc('feed').then(({ channels }) => { followed = channels; }).catch(() => {});
   if (data && data.play) runSearch(data.play, true);
   else if (data && data.search) runSearch(data.search);
-  else show('home');
+  else return show('home'); // the home feed also loads the followed list
+  rpc('feed').then(({ channels }) => { followed = channels; }).catch(() => {});
 }
 
 if (window.Alexa) {
