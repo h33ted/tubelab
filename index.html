@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tube Lab</title>
+<script src="https://cdn.html.games.alexa.a2z.com/alexa-html/latest/alexa-html.js"></script>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 20px/1.35 system-ui, sans-serif; background: #111; color: #eee; }
+  header { display: flex; gap: 12px; align-items: center; padding: 10px 16px; background: #222; }
+  header h1 { font-size: 24px; margin: 0 auto 0 0; }
+  #timer { font-variant-numeric: tabular-nums; color: #9cf; }
+  .bar { display: flex; flex-wrap: wrap; gap: 10px; padding: 10px 16px; }
+  button { font: inherit; padding: 14px 18px; border: 0; border-radius: 10px; background: #c00; color: #fff; min-width: 150px; }
+  button.alt { background: #345; }
+  main { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 0 16px 16px; }
+  #log { background: #000; padding: 10px; height: 60vh; overflow: auto; font: 16px/1.3 ui-monospace, monospace; white-space: pre-wrap; }
+  #stage { background: #000; height: 60vh; display: flex; align-items: center; justify-content: center; color: #666; }
+  #stage iframe { width: 100%; height: 100%; border: 0; }
+  .ok { color: #6e6; } .bad { color: #f66; } .meh { color: #fc6; }
+</style>
+</head>
+<body>
+<header><h1>Tube Lab</h1><span id="timer">0:00</span><button class="alt" id="send">Send results</button></header>
+<div class="bar">
+  <button id="tEnv">1 · Environment</button>
+  <button id="tEmbed">2 · Embedded video</button>
+  <button id="tFrameTv">3 · youtube.com/tv in frame</button>
+  <button id="tNavTv">4 · Go to youtube.com/tv</button>
+  <button id="tNavM">5 · Go to m.youtube.com</button>
+</div>
+<main><div id="log"></div><div id="stage">video / frame tests appear here</div></main>
+
+<script>
+const results = {};
+const logEl = document.getElementById('log');
+const stage = document.getElementById('stage');
+let alexa = null;
+
+function log(key, value, cls) {
+  results[key] = value;
+  const line = document.createElement('div');
+  if (cls) line.className = cls;
+  line.textContent = key + ': ' + (typeof value === 'string' ? value : JSON.stringify(value));
+  logEl.appendChild(line);
+  logEl.scrollTop = logEl.scrollHeight;
+}
+const yes = (k, v) => log(k, v, 'ok');
+const no = (k, v) => log(k, v, 'bad');
+
+function send(kind) {
+  if (!alexa) return log('send', 'no Alexa client (not on device?)', 'meh');
+  try {
+    alexa.skill.sendMessage({ kind, results, at: new Date().toISOString() });
+    if (kind === 'results') yes('send', 'results sent to skill logs');
+  } catch (e) { no('send', String(e)); }
+}
+
+// Session-length check: timer on screen + a heartbeat into the skill logs every 5 min.
+const t0 = Date.now();
+setInterval(() => {
+  const s = Math.floor((Date.now() - t0) / 1000);
+  document.getElementById('timer').textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+}, 1000);
+setInterval(() => send('heartbeat'), 5 * 60 * 1000);
+
+async function envTests() {
+  log('userAgent', navigator.userAgent);
+  log('viewport', innerWidth + 'x' + innerHeight + ' @' + devicePixelRatio);
+
+  // Did anything survive from the previous session?
+  try {
+    const prev = document.cookie.match(/lab_prev=(\d+)/);
+    log('cookie from earlier session', prev ? new Date(+prev[1]).toISOString() : 'none', prev ? 'ok' : 'meh');
+    document.cookie = 'lab_prev=' + Date.now() + '; max-age=31536000; path=/; secure; samesite=none';
+    const ok = /lab_prev=/.test(document.cookie);
+    log('cookie write/read', ok ? 'works' : 'blocked', ok ? 'ok' : 'bad');
+  } catch (e) { no('cookies', String(e)); }
+
+  try {
+    const old = localStorage.getItem('lab_prev');
+    localStorage.setItem('lab_prev', String(Date.now()));
+    yes('localStorage', 'works; earlier value: ' + (old || 'none'));
+  } catch (e) { no('localStorage', String(e)); }
+
+  try {
+    await new Promise((res, rej) => { const r = indexedDB.open('lab'); r.onsuccess = res; r.onerror = () => rej(r.error); });
+    yes('indexedDB', 'opens');
+  } catch (e) { no('indexedDB', String(e)); }
+
+  const ms = window.MediaSource;
+  if (ms) {
+    const types = {
+      h264: 'video/mp4; codecs="avc1.640028"', vp9: 'video/webm; codecs="vp9"',
+      av1: 'video/mp4; codecs="av01.0.08M.08"', opus: 'audio/webm; codecs="opus"', aac: 'audio/mp4; codecs="mp4a.40.2"',
+    };
+    log('MSE codecs', Object.fromEntries(Object.entries(types).map(([k, v]) => [k, ms.isTypeSupported(v)])), 'ok');
+  } else no('MediaSource', 'missing');
+
+  for (const ks of ['com.widevine.alpha', 'com.microsoft.playready']) {
+    try {
+      await navigator.requestMediaKeySystemAccess(ks, [{ initDataTypes: ['cenc'], videoCapabilities: [{ contentType: 'video/mp4; codecs="avc1.42E01E"' }] }]);
+      yes('EME ' + ks, 'yes');
+    } catch (e) { log('EME ' + ks, 'no', 'meh'); }
+  }
+
+  // Cross-origin reach: SponsorBlock allows CORS, YouTube does not.
+  const probe = async (name, url) => {
+    try {
+      const r = await fetch(url, { cache: 'no-store' });
+      log(name, 'HTTP ' + r.status, r.ok ? 'ok' : 'meh');
+    } catch (e) { no(name, String(e)); }
+  };
+  await probe('fetch SponsorBlock API', 'https://sponsor.ajay.app/api/skipSegments?videoID=dQw4w9WgXcQ');
+  await probe('fetch youtube.com (CORS)', 'https://www.youtube.com/');
+
+  log('fullscreen API', document.fullscreenEnabled ? 'enabled' : 'not available', document.fullscreenEnabled ? 'ok' : 'meh');
+  log('window.open', typeof window.open);
+  send('results');
+}
+
+// YouTube IFrame Player API: does an embedded video play, and do we get state events?
+let ytApi;
+function loadYtApi() {
+  if (ytApi) return ytApi;
+  ytApi = new Promise((res, rej) => {
+    window.onYouTubeIframeAPIReady = res;
+    const s = document.createElement('script');
+    s.src = 'https://www.youtube.com/iframe_api';
+    s.onerror = () => rej(new Error('iframe_api script blocked'));
+    document.head.appendChild(s);
+    setTimeout(() => rej(new Error('iframe_api timeout')), 15000);
+  });
+  return ytApi;
+}
+async function embedTest() {
+  stage.innerHTML = '<div id="yt"></div>';
+  try { await loadYtApi(); } catch (e) { return no('embed API', String(e)); }
+  yes('embed API', 'loaded');
+  const names = { '-1': 'unstarted', 0: 'ended', 1: 'playing', 2: 'paused', 3: 'buffering', 5: 'cued' };
+  // Public Google demo video used in YouTube's own IFrame API docs.
+  new YT.Player('yt', {
+    videoId: 'M7lc1UVf-VE', width: '100%', height: '100%',
+    host: 'https://www.youtube-nocookie.com',
+    playerVars: { autoplay: 1, playsinline: 1, rel: 0 },
+    events: {
+      onReady: (e) => { yes('embed ready', 'yes'); e.target.playVideo(); },
+      onStateChange: (e) => log('embed state', names[e.data] || e.data, e.data === 1 ? 'ok' : undefined),
+      onError: (e) => no('embed error', 'code ' + e.data),
+      onPlaybackQualityChange: (e) => log('embed quality', e.data),
+    },
+  });
+}
+
+function frameTvTest() {
+  stage.innerHTML = '';
+  const f = document.createElement('iframe');
+  f.src = 'https://www.youtube.com/tv';
+  f.allow = 'autoplay; encrypted-media';
+  f.onload = () => log('youtube.com/tv frame onload fired', 'look at the right panel: page or error?', 'meh');
+  stage.appendChild(f);
+}
+
+function nav(url) {
+  log('navigating', url, 'meh');
+  send('results');
+  setTimeout(() => { location.href = url; }, 800);
+}
+
+document.getElementById('tEnv').onclick = envTests;
+document.getElementById('tEmbed').onclick = embedTest;
+document.getElementById('tFrameTv').onclick = frameTvTest;
+document.getElementById('tNavTv').onclick = () => nav('https://www.youtube.com/tv');
+document.getElementById('tNavM').onclick = () => nav('https://m.youtube.com/');
+document.getElementById('send').onclick = () => send('results');
+
+if (window.Alexa) {
+  Alexa.create({ version: '1.1' })
+    .then(({ alexa: client, message }) => {
+      alexa = client;
+      yes('Alexa client', 'ready');
+      log('start data', message);
+      try { log('capabilities', alexa.capabilities); } catch (e) {}
+      envTests();
+    })
+    .catch((e) => { no('Alexa client', JSON.stringify(e)); envTests(); });
+} else {
+  no('Alexa SDK', 'script did not load');
+  envTests();
+}
+</script>
+</body>
+</html>
