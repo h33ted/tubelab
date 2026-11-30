@@ -2,192 +2,415 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
 <title>Tube Lab</title>
 <script src="https://cdn.html.games.alexa.a2z.com/alexa-html/latest/alexa-html.js"></script>
 <style>
-  * { box-sizing: border-box; }
-  body { margin: 0; font: 20px/1.35 system-ui, sans-serif; background: #111; color: #eee; }
-  header { display: flex; gap: 12px; align-items: center; padding: 10px 16px; background: #222; }
-  header h1 { font-size: 24px; margin: 0 auto 0 0; }
-  #timer { font-variant-numeric: tabular-nums; color: #9cf; }
-  .bar { display: flex; flex-wrap: wrap; gap: 10px; padding: 10px 16px; }
-  button { font: inherit; padding: 14px 18px; border: 0; border-radius: 10px; background: #c00; color: #fff; min-width: 150px; }
-  button.alt { background: #345; }
-  main { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 0 16px 16px; }
-  #log { background: #000; padding: 10px; height: 60vh; overflow: auto; font: 16px/1.3 ui-monospace, monospace; white-space: pre-wrap; }
-  #stage { background: #000; height: 60vh; display: flex; align-items: center; justify-content: center; color: #666; }
-  #stage iframe { width: 100%; height: 100%; border: 0; }
-  .ok { color: #6e6; } .bad { color: #f66; } .meh { color: #fc6; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: #0f0f0f; color: #f1f1f1; overflow: hidden;
+    font: 20px/1.3 Roboto, "Helvetica Neue", system-ui, sans-serif; user-select: none; }
+  button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; }
+
+  #app { display: flex; flex-direction: column; height: 100%; }
+  header { display: flex; align-items: center; gap: 8px; padding: 12px 20px; flex: none; }
+  .logo { white-space: nowrap; font-weight: 700; font-size: 26px; margin-right: 24px; display: flex; align-items: center; gap: 8px; }
+  .logo b { background: #f00; color: #fff; border-radius: 8px; padding: 0 10px; font-size: 20px; line-height: 30px; }
+  .tab { padding: 12px 24px; border-radius: 24px; background: #272727; font-size: 21px; }
+  .tab.on { background: #f1f1f1; color: #0f0f0f; }
+  #clock { margin-left: auto; color: #aaa; font-variant-numeric: tabular-nums; }
+
+  main { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 4px 20px 28px; }
+  h2 { font-size: 24px; margin: 12px 4px 14px; font-weight: 600; }
+  .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 22px 16px; }
+  .card { text-align: left; padding: 0; }
+  .thumb { position: relative; width: 100%; aspect-ratio: 16/9; border-radius: 12px; overflow: hidden; background: #222; }
+  .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .len { position: absolute; right: 6px; bottom: 6px; background: rgba(0,0,0,.8); font-size: 15px; padding: 1px 6px; border-radius: 4px; }
+  .len.live { background: #c00; }
+  .title { margin-top: 8px; font-size: 18px; font-weight: 500; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .meta { color: #aaa; font-size: 15px; margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .card:active .thumb { outline: 3px solid #fff; }
+
+  .empty { color: #aaa; text-align: center; margin-top: 80px; font-size: 22px; line-height: 1.6; }
+  .spinner { width: 48px; height: 48px; border: 5px solid #333; border-top-color: #f00; border-radius: 50%;
+    margin: 90px auto; animation: spin 1s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* search box + on-screen keyboard */
+  .qbar { display: flex; gap: 12px; align-items: center; margin: 6px 0 14px; }
+  .qbox { flex: 1; min-height: 58px; background: #121212; border: 2px solid #303030; border-radius: 29px;
+    padding: 12px 24px; font-size: 22px; }
+  .qbox.ph { color: #777; }
+  .qbox.focus { border-color: #3ea6ff; }
+  .qbox .caret { display: inline-block; width: 2px; height: 26px; background: #3ea6ff; vertical-align: -4px; animation: blink 1s step-end infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+  .pill { padding: 14px 26px; border-radius: 29px; background: #272727; font-size: 21px; }
+  .pill.red { background: #f00; color: #fff; }
+  .kb { display: grid; gap: 8px; margin-bottom: 18px; }
+  .kb .row { display: flex; gap: 8px; justify-content: center; }
+  .kb button { flex: 0 0 94px; height: 62px; border-radius: 12px; background: #2a2a2a; font-size: 24px; }
+  .kb button:active { background: #555; }
+  .kb .wide { flex-basis: 200px; } .kb .xwide { flex-basis: 420px; }
+
+  /* channels */
+  .chans { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+  .chan { display: flex; align-items: center; gap: 16px; background: #1a1a1a; border-radius: 16px; padding: 12px 16px; text-align: left; }
+  .chan img { width: 64px; height: 64px; border-radius: 50%; background: #333; flex: none; }
+  .chan .n { flex: 1; min-width: 0; }
+  .chan .n div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .chan .n small { color: #aaa; font-size: 15px; }
+  .chan .act { padding: 10px 18px; border-radius: 22px; background: #f1f1f1; color: #0f0f0f; font-size: 18px; flex: none; }
+  .chan .act.off { background: #272727; color: #f1f1f1; }
+  .chead { display: flex; align-items: center; gap: 16px; margin: 8px 4px 16px; }
+  .chead h2 { margin: 0; flex: 1; }
+
+  /* player */
+  #player { position: fixed; inset: 0; background: #000; display: none; z-index: 10; }
+  #player.on { display: block; }
+  #yt, #yt iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+  #back { position: absolute; left: 14px; top: 14px; z-index: 12; width: 64px; height: 64px; border-radius: 50%;
+    background: rgba(0,0,0,.55); font-size: 34px; line-height: 64px; text-align: center; }
+
+  #toast { position: fixed; left: 50%; bottom: 36px; transform: translateX(-50%); z-index: 20; background: rgba(32,32,32,.95);
+    padding: 14px 26px; border-radius: 28px; font-size: 20px; opacity: 0; transition: opacity .3s; pointer-events: none; }
+  #toast.on { opacity: 1; }
+
+  #locked { display: none; height: 100%; align-items: center; justify-content: center; text-align: center; color: #aaa; font-size: 24px; padding: 40px; }
 </style>
 </head>
 <body>
-<header><h1>Tube Lab</h1><span id="timer">0:00</span><button class="alt" id="send">Send results</button></header>
-<div class="bar">
-  <button id="tEnv">1 · Environment</button>
-  <button id="tEmbed">2 · Embedded video</button>
-  <button id="tFrameTv">3 · youtube.com/tv in frame</button>
-  <button id="tNavTv">4 · Go to youtube.com/tv</button>
-  <button id="tNavM">5 · Go to m.youtube.com</button>
+<div id="locked"><div><div class="logo" style="justify-content:center;margin:0 0 16px"><b>▶</b> Tube Lab</div>
+  Tube Lab only runs inside its Alexa skill on an Echo Show.</div></div>
+<div id="app" hidden>
+  <header>
+    <div class="logo"><b>▶</b> Tube Lab</div>
+    <button class="tab" data-view="home">Home</button>
+    <button class="tab" data-view="search">Search</button>
+    <button class="tab" data-view="channels">Channels</button>
+    <span id="clock"></span>
+  </header>
+  <main id="main"></main>
 </div>
-<main><div id="log"></div><div id="stage">video / frame tests appear here</div></main>
+<div id="player"><div id="yt"></div><button id="back" aria-label="Back">‹</button></div>
+<div id="toast"></div>
 
 <script>
-const results = {};
-const logEl = document.getElementById('log');
-const stage = document.getElementById('stage');
+'use strict';
+// ---------------------------------------------------------------- backend link
+// All data comes from the Tube Lab skill: requests go out with alexa.skill.sendMessage
+// and answers come back as HTML.HandleMessage. Outside Alexa the page stays locked
+// (except a mock backend on localhost/file for development).
+const LOCAL = location.protocol === 'file:' || /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
 let alexa = null;
+let nextId = 1;
+const pending = new Map();
 
-function log(key, value, cls) {
-  results[key] = value;
-  const line = document.createElement('div');
-  if (cls) line.className = cls;
-  line.textContent = key + ': ' + (typeof value === 'string' ? value : JSON.stringify(value));
-  logEl.appendChild(line);
-  logEl.scrollTop = logEl.scrollHeight;
-}
-const yes = (k, v) => log(k, v, 'ok');
-const no = (k, v) => log(k, v, 'bad');
-
-function send(kind) {
-  if (!alexa) return log('send', 'no Alexa client (not on device?)', 'meh');
-  try {
-    alexa.skill.sendMessage({ kind, results, at: new Date().toISOString() });
-    if (kind === 'results') yes('send', 'results sent to skill logs');
-  } catch (e) { no('send', String(e)); }
+function rpc(op, args = {}) {
+  if (LOCAL && !alexa) return mockRpc(op, args);
+  return new Promise((resolve, reject) => {
+    const id = nextId++;
+    const timer = setTimeout(() => { pending.delete(id); reject(new Error('No answer from Alexa')); }, 20000);
+    pending.set(id, { resolve, reject, timer });
+    alexa.skill.sendMessage({ id, op, ...args });
+  });
 }
 
-// Session-length check: timer on screen + a heartbeat into the skill logs every 5 min.
-const t0 = Date.now();
-setInterval(() => {
-  const s = Math.floor((Date.now() - t0) / 1000);
-  document.getElementById('timer').textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
-}, 1000);
-setInterval(() => send('heartbeat'), 5 * 60 * 1000);
-
-async function envTests() {
-  log('userAgent', navigator.userAgent);
-  log('viewport', innerWidth + 'x' + innerHeight + ' @' + devicePixelRatio);
-
-  // Did anything survive from the previous session?
-  try {
-    const prev = document.cookie.match(/lab_prev=(\d+)/);
-    log('cookie from earlier session', prev ? new Date(+prev[1]).toISOString() : 'none', prev ? 'ok' : 'meh');
-    document.cookie = 'lab_prev=' + Date.now() + '; max-age=31536000; path=/; secure; samesite=none';
-    const ok = /lab_prev=/.test(document.cookie);
-    log('cookie write/read', ok ? 'works' : 'blocked', ok ? 'ok' : 'bad');
-  } catch (e) { no('cookies', String(e)); }
-
-  try {
-    const old = localStorage.getItem('lab_prev');
-    localStorage.setItem('lab_prev', String(Date.now()));
-    yes('localStorage', 'works; earlier value: ' + (old || 'none'));
-  } catch (e) { no('localStorage', String(e)); }
-
-  try {
-    await new Promise((res, rej) => { const r = indexedDB.open('lab'); r.onsuccess = res; r.onerror = () => rej(r.error); });
-    yes('indexedDB', 'opens');
-  } catch (e) { no('indexedDB', String(e)); }
-
-  const ms = window.MediaSource;
-  if (ms) {
-    const types = {
-      h264: 'video/mp4; codecs="avc1.640028"', vp9: 'video/webm; codecs="vp9"',
-      av1: 'video/mp4; codecs="av01.0.08M.08"', opus: 'audio/webm; codecs="opus"', aac: 'audio/mp4; codecs="mp4a.40.2"',
-    };
-    log('MSE codecs', Object.fromEntries(Object.entries(types).map(([k, v]) => [k, ms.isTypeSupported(v)])), 'ok');
-  } else no('MediaSource', 'missing');
-
-  for (const ks of ['com.widevine.alpha', 'com.microsoft.playready']) {
-    try {
-      await navigator.requestMediaKeySystemAccess(ks, [{ initDataTypes: ['cenc'], videoCapabilities: [{ contentType: 'video/mp4; codecs="avc1.42E01E"' }] }]);
-      yes('EME ' + ks, 'yes');
-    } catch (e) { log('EME ' + ks, 'no', 'meh'); }
+function onSkillMessage(msg) {
+  if (msg && msg.id && pending.has(msg.id)) {
+    const p = pending.get(msg.id); pending.delete(msg.id); clearTimeout(p.timer);
+    return msg.ok ? p.resolve(msg.data) : p.reject(new Error(msg.error || 'failed'));
   }
-
-  // Cross-origin reach: SponsorBlock allows CORS, YouTube does not.
-  const probe = async (name, url) => {
-    try {
-      const r = await fetch(url, { cache: 'no-store' });
-      log(name, 'HTTP ' + r.status, r.ok ? 'ok' : 'meh');
-    } catch (e) { no(name, String(e)); }
-  };
-  await probe('fetch SponsorBlock API', 'https://sponsor.ajay.app/api/skipSegments?videoID=dQw4w9WgXcQ');
-  await probe('fetch youtube.com (CORS)', 'https://www.youtube.com/');
-
-  log('fullscreen API', document.fullscreenEnabled ? 'enabled' : 'not available', document.fullscreenEnabled ? 'ok' : 'meh');
-  log('window.open', typeof window.open);
-  send('results');
+  if (msg && msg.voice) return onVoice(msg);
 }
 
-// YouTube IFrame Player API: does an embedded video play, and do we get state events?
-let ytApi;
-function loadYtApi() {
-  if (ytApi) return ytApi;
-  ytApi = new Promise((res, rej) => {
-    window.onYouTubeIframeAPIReady = res;
+// ---------------------------------------------------------------- helpers
+const $ = (s, el = document) => el.querySelector(s);
+const main = $('#main');
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+let toastTimer;
+function toast(text, ms = 2500) {
+  const t = $('#toast'); t.textContent = text; t.classList.add('on');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('on'), ms);
+}
+function ago(iso) {
+  const s = (Date.now() - Date.parse(iso)) / 1000;
+  for (const [n, u] of [[31536000, 'year'], [2592000, 'month'], [604800, 'week'], [86400, 'day'], [3600, 'hour'], [60, 'minute']]) {
+    if (s >= n) { const v = Math.floor(s / n); return v + ' ' + u + (v > 1 ? 's' : '') + ' ago'; }
+  }
+  return 'just now';
+}
+setInterval(() => { $('#clock').textContent = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); }, 1000);
+
+function videoGrid(videos) {
+  if (!videos.length) return '<div class="empty">No videos.</div>';
+  return '<div class="grid">' + videos.map((v, i) => `
+    <button class="card" data-i="${i}">
+      <div class="thumb"><img loading="lazy" src="${esc(v.thumb)}" alt="">
+        ${v.live ? '<span class="len live">LIVE</span>' : v.length ? `<span class="len">${esc(v.length)}</span>` : ''}</div>
+      <div class="title">${esc(v.title)}</div>
+      <div class="meta">${esc([v.channel, v.views, v.age || (v.published && ago(v.published))].filter(Boolean).join(' · '))}</div>
+    </button>`).join('') + '</div>';
+}
+function bindGrid(root, videos) {
+  root.querySelectorAll('.card').forEach((b) => { b.onclick = () => play(videos[+b.dataset.i]); });
+}
+
+// ---------------------------------------------------------------- views
+let view = 'home';
+let followed = [];
+const state = { q: '', results: null, kbOpen: true, chQ: '', chResults: null, chKb: false };
+
+function show(v, arg) {
+  view = v;
+  document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('on', t.dataset.view === v || (v === 'channel' && t.dataset.view === 'channels')));
+  main.scrollTop = 0;
+  ({ home: renderHome, search: renderSearch, channels: renderChannels, channel: renderChannel })[v](arg);
+}
+document.querySelectorAll('.tab').forEach((t) => { t.onclick = () => show(t.dataset.view); });
+
+async function load(fn, render) {
+  const at = view;
+  main.innerHTML = '<div class="spinner"></div>';
+  try { const data = await fn(); if (view === at) render(data); }
+  catch (e) { if (view === at) main.innerHTML = `<div class="empty">Couldn't load that.<br><small>${esc(e.message)}</small></div>`; }
+}
+
+function renderHome() {
+  load(() => rpc('feed'), ({ channels, videos }) => {
+    followed = channels;
+    if (!channels.length) {
+      main.innerHTML = `<div class="empty">Follow some channels and their newest videos show up here.<br><br>
+        <button class="pill red" id="goCh">Find channels</button>&nbsp;&nbsp;<button class="pill" id="goSearch">Search videos</button></div>`;
+      $('#goCh').onclick = () => { state.chKb = true; show('channels'); };
+      $('#goSearch').onclick = () => show('search');
+      return;
+    }
+    main.innerHTML = '<h2>Latest from your channels</h2>' + videoGrid(videos);
+    bindGrid(main, videos);
+  });
+}
+
+// on-screen keyboard (the web view's own keyboard is not reliable)
+const ROWS = ['1234567890', 'qwertyuiop', 'asdfghjkl', 'zxcvbnm'];
+function keyboard(onKey) {
+  const el = document.createElement('div');
+  el.className = 'kb';
+  el.innerHTML = ROWS.map((r) => '<div class="row">' + [...r].map((c) => `<button data-k="${c}">${c}</button>`).join('') + '</div>').join('')
+    + `<div class="row"><button class="wide" data-k="clear">Clear</button><button class="xwide" data-k=" ">space</button>
+       <button class="wide" data-k="back">⌫</button><button class="wide" data-k="go" style="background:#f00">Search</button></div>`;
+  el.querySelectorAll('button').forEach((b) => { b.onclick = () => onKey(b.dataset.k); });
+  return el;
+}
+function queryBar(value, placeholder, open) {
+  return `<div class="qbar"><div class="qbox ${value ? '' : 'ph'} ${open ? 'focus' : ''}" id="qbox">${value ? esc(value) : placeholder}${open ? '<span class="caret"></span>' : ''}</div>
+    ${open ? '' : '<button class="pill" id="qedit">Edit</button>'}</div>`;
+}
+
+function renderSearch() {
+  main.innerHTML = queryBar(state.q, 'Search YouTube', state.kbOpen) + '<div id="kbHost"></div><div id="res"></div>';
+  $('#qbox').onclick = () => { state.kbOpen = true; renderSearch(); };
+  if ($('#qedit')) $('#qedit').onclick = () => { state.kbOpen = true; renderSearch(); };
+  if (state.kbOpen) {
+    $('#kbHost').appendChild(keyboard((k) => {
+      if (k === 'go') return state.q.trim() && runSearch(state.q);
+      state.q = k === 'back' ? state.q.slice(0, -1) : k === 'clear' ? '' : (state.q + k).slice(0, 80);
+      const box = $('#qbox');
+      box.classList.toggle('ph', !state.q);
+      box.innerHTML = (state.q ? esc(state.q) : 'Search YouTube') + '<span class="caret"></span>';
+    }));
+  }
+  if (state.results) { $('#res').innerHTML = videoGrid(state.results); bindGrid($('#res'), state.results); }
+}
+async function runSearch(q, autoplay) {
+  state.q = q; state.kbOpen = false; state.results = null;
+  if (view !== 'search') show('search'); else renderSearch();
+  const res = $('#res');
+  res.innerHTML = '<div class="spinner"></div>';
+  try {
+    const { videos } = await rpc('search', { q });
+    state.results = videos;
+    if (view !== 'search') return;
+    res.innerHTML = videoGrid(videos); bindGrid(res, videos);
+    if (autoplay && videos[0]) play(videos[0]);
+  } catch (e) { res.innerHTML = `<div class="empty">Search failed.<br><small>${esc(e.message)}</small></div>`; }
+}
+
+function chanRow(c, isFollowed, i) {
+  return `<div class="chan"><img src="${esc(c.thumb || '')}" alt="">
+    <button class="n" data-open="${i}"><div>${esc(c.name)}</div>${c.handle || c.subscribers ? `<small>${esc([c.handle, c.subscribers].filter(Boolean).join(' · '))}</small>` : ''}</button>
+    <button class="act ${isFollowed ? 'off' : ''}" data-tog="${i}">${isFollowed ? 'Unfollow' : 'Follow'}</button></div>`;
+}
+function bindChans(root, list) {
+  root.querySelectorAll('[data-open]').forEach((b) => { b.onclick = () => show('channel', list[+b.dataset.open]); });
+  root.querySelectorAll('[data-tog]').forEach((b) => { b.onclick = () => toggleFollow(list[+b.dataset.tog]); });
+}
+async function toggleFollow(c) {
+  const on = followed.some((f) => f.id === c.id);
+  try {
+    const { channels } = await rpc(on ? 'unfollow' : 'follow', { channel: { id: c.id, name: c.name, thumb: c.thumb } });
+    followed = channels;
+    toast(on ? `Unfollowed ${c.name}` : `Following ${c.name}`);
+    show(view, view === 'channel' ? c : undefined);
+  } catch (e) { toast('Could not save: ' + e.message); }
+}
+
+function renderChannels() {
+  const list = followed;
+  main.innerHTML = queryBar(state.chQ, 'Find a channel to follow', state.chKb) + '<div id="kbHost"></div><div id="chRes"></div>'
+    + '<h2>Following</h2>' + (list.length ? '<div class="chans" id="fol">' + list.map((c, i) => chanRow(c, true, i)).join('') + '</div>'
+      : '<div class="empty" style="margin-top:20px">Not following any channels yet.</div>');
+  $('#qbox').onclick = () => { state.chKb = true; renderChannels(); };
+  if ($('#qedit')) $('#qedit').onclick = () => { state.chKb = true; renderChannels(); };
+  if (list.length) bindChans($('#fol'), list);
+  if (state.chKb) {
+    $('#kbHost').appendChild(keyboard((k) => {
+      if (k === 'go') return state.chQ.trim() && runChannelSearch();
+      state.chQ = k === 'back' ? state.chQ.slice(0, -1) : k === 'clear' ? '' : (state.chQ + k).slice(0, 60);
+      const box = $('#qbox');
+      box.classList.toggle('ph', !state.chQ);
+      box.innerHTML = (state.chQ ? esc(state.chQ) : 'Find a channel to follow') + '<span class="caret"></span>';
+    }));
+  }
+  if (state.chResults) showChannelResults();
+}
+function showChannelResults() {
+  const r = state.chResults.slice(0, 8);
+  $('#chRes').innerHTML = '<h2>Results</h2><div class="chans">' + r.map((c, i) => chanRow(c, followed.some((f) => f.id === c.id), i)).join('') + '</div>';
+  bindChans($('#chRes'), r);
+}
+async function runChannelSearch() {
+  state.chKb = false; state.chResults = null; renderChannels();
+  $('#chRes').innerHTML = '<div class="spinner"></div>';
+  try { state.chResults = (await rpc('searchChannels', { q: state.chQ })).channels; if (view === 'channels') showChannelResults(); }
+  catch (e) { $('#chRes').innerHTML = `<div class="empty">Search failed.<br><small>${esc(e.message)}</small></div>`; }
+}
+
+function renderChannel(c) {
+  load(() => rpc('channel', { channelId: c.id, name: c.name }), ({ videos }) => {
+    const on = followed.some((f) => f.id === c.id);
+    main.innerHTML = `<div class="chead"><h2>${esc(c.name)}</h2><button class="pill ${on ? '' : 'red'}" id="tog">${on ? 'Unfollow' : 'Follow'}</button></div>` + videoGrid(videos);
+    $('#tog').onclick = () => toggleFollow(c);
+    bindGrid(main, videos);
+  });
+}
+
+// ---------------------------------------------------------------- player + SponsorBlock
+let ytReady = null;
+let player = null;
+let segments = [];
+let sbTimer = null;
+let lastSkip = 0;
+const SB_CATEGORIES = ['sponsor', 'selfpromo', 'interaction', 'intro', 'outro', 'music_offtopic', 'preview'];
+const SB_NAMES = { sponsor: 'sponsor', selfpromo: 'self-promotion', interaction: 'subscribe reminder', intro: 'intro', outro: 'outro', music_offtopic: 'non-music part', preview: 'preview' };
+
+function loadYt() {
+  return ytReady || (ytReady = new Promise((resolve, reject) => {
+    window.onYouTubeIframeAPIReady = resolve;
     const s = document.createElement('script');
     s.src = 'https://www.youtube.com/iframe_api';
-    s.onerror = () => rej(new Error('iframe_api script blocked'));
+    s.onerror = () => { ytReady = null; reject(new Error('YouTube player did not load')); };
     document.head.appendChild(s);
-    setTimeout(() => rej(new Error('iframe_api timeout')), 15000);
-  });
-  return ytApi;
-}
-async function embedTest() {
-  stage.innerHTML = '<div id="yt"></div>';
-  try { await loadYtApi(); } catch (e) { return no('embed API', String(e)); }
-  yes('embed API', 'loaded');
-  const names = { '-1': 'unstarted', 0: 'ended', 1: 'playing', 2: 'paused', 3: 'buffering', 5: 'cued' };
-  // Public Google demo video used in YouTube's own IFrame API docs.
-  new YT.Player('yt', {
-    videoId: 'M7lc1UVf-VE', width: '100%', height: '100%',
-    host: 'https://www.youtube-nocookie.com',
-    playerVars: { autoplay: 1, playsinline: 1, rel: 0 },
-    events: {
-      onReady: (e) => { yes('embed ready', 'yes'); e.target.playVideo(); },
-      onStateChange: (e) => log('embed state', names[e.data] || e.data, e.data === 1 ? 'ok' : undefined),
-      onError: (e) => no('embed error', 'code ' + e.data),
-      onPlaybackQualityChange: (e) => log('embed quality', e.data),
-    },
-  });
+  }));
 }
 
-function frameTvTest() {
-  stage.innerHTML = '';
-  const f = document.createElement('iframe');
-  f.src = 'https://www.youtube.com/tv';
-  f.allow = 'autoplay; encrypted-media';
-  f.onload = () => log('youtube.com/tv frame onload fired', 'look at the right panel: page or error?', 'meh');
-  stage.appendChild(f);
+// SponsorBlock lookup by hash prefix, so the video ID itself isn't sent.
+async function fetchSegments(id) {
+  try {
+    const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(id))))
+      .map((b) => b.toString(16).padStart(2, '0')).join('');
+    const url = `https://sponsor.ajay.app/api/skipSegments/${hash.slice(0, 4)}?categories=${encodeURIComponent(JSON.stringify(SB_CATEGORIES))}`;
+    const r = await fetch(url);
+    if (!r.ok) return [];
+    const hit = (await r.json()).find((v) => v.videoID === id);
+    return hit ? hit.segments.filter((s) => s.actionType === 'skip').map((s) => ({ start: s.segment[0], end: s.segment[1], category: s.category })) : [];
+  } catch (e) { return []; }
 }
 
-function nav(url) {
-  log('navigating', url, 'meh');
-  send('results');
-  setTimeout(() => { location.href = url; }, 800);
+function sbTick() {
+  if (!player || !player.getCurrentTime || !segments.length) return;
+  const t = player.getCurrentTime();
+  const seg = segments.find((s) => t >= s.start && t < s.end - 0.5);
+  if (seg && Date.now() - lastSkip > 1500) {
+    lastSkip = Date.now();
+    player.seekTo(seg.end, true);
+    toast('Skipped ' + (SB_NAMES[seg.category] || seg.category));
+  }
 }
 
-document.getElementById('tEnv').onclick = envTests;
-document.getElementById('tEmbed').onclick = embedTest;
-document.getElementById('tFrameTv').onclick = frameTvTest;
-document.getElementById('tNavTv').onclick = () => nav('https://www.youtube.com/tv');
-document.getElementById('tNavM').onclick = () => nav('https://m.youtube.com/');
-document.getElementById('send').onclick = () => send('results');
+async function play(v) {
+  $('#player').classList.add('on');
+  segments = [];
+  fetchSegments(v.id).then((s) => { segments = s; if (s.length) toast(`SponsorBlock: ${s.length} segment${s.length > 1 ? 's' : ''} to skip`); });
+  try { await loadYt(); } catch (e) { toast(e.message); return closePlayer(); }
+  if (player) { player.loadVideoById(v.id); }
+  else {
+    player = new YT.Player('yt', {
+      videoId: v.id,
+      host: 'https://www.youtube-nocookie.com',
+      playerVars: { autoplay: 1, playsinline: 1, rel: 0, modestbranding: 1, iv_load_policy: 3, fs: 0 },
+      events: {
+        onReady: (e) => e.target.playVideo(),
+        onError: (e) => toast(e.data === 101 || e.data === 150 ? "This video can't be played outside YouTube." : 'Playback error ' + e.data, 4000),
+        onStateChange: (e) => { if (e.data === YT.PlayerState.ENDED) closePlayer(); },
+      },
+    });
+  }
+  clearInterval(sbTimer); sbTimer = setInterval(sbTick, 300);
+}
+function closePlayer() {
+  clearInterval(sbTimer);
+  if (player && player.stopVideo) player.stopVideo();
+  $('#player').classList.remove('on');
+}
+$('#back').onclick = closePlayer;
+
+// ---------------------------------------------------------------- voice
+function onVoice(msg) {
+  const playing = $('#player').classList.contains('on');
+  if (msg.voice === 'search') { closePlayer(); runSearch(msg.q); }
+  else if (msg.voice === 'play') { runSearch(msg.q, true); }
+  else if (msg.voice === 'pause' && playing && player) player.pauseVideo();
+  else if (msg.voice === 'resume' && playing && player) player.playVideo();
+  else if (msg.voice === 'help') toast('Say “search for …” or “play …”', 4000);
+}
+
+// ---------------------------------------------------------------- start
+function startApp(data) {
+  $('#app').hidden = false;
+  // Keep the Alexa session alive while the page is open (it ends after a period without messages).
+  setInterval(() => rpc('ping').catch(() => {}), 4 * 60 * 1000);
+  rpc('feed').then(({ channels }) => { followed = channels; }).catch(() => {});
+  if (data && data.play) runSearch(data.play, true);
+  else if (data && data.search) runSearch(data.search);
+  else show('home');
+}
 
 if (window.Alexa) {
   Alexa.create({ version: '1.1' })
     .then(({ alexa: client, message }) => {
       alexa = client;
-      yes('Alexa client', 'ready');
-      log('start data', message);
-      try { log('capabilities', alexa.capabilities); } catch (e) {}
-      envTests();
+      alexa.skill.onMessage(onSkillMessage);
+      startApp(message || {});
     })
-    .catch((e) => { no('Alexa client', JSON.stringify(e)); envTests(); });
-} else {
-  no('Alexa SDK', 'script did not load');
-  envTests();
+    .catch(() => (LOCAL ? startApp({}) : ($('#locked').style.display = 'flex')));
+} else if (LOCAL) startApp({});
+else $('#locked').style.display = 'flex';
+
+// ---------------------------------------------------------------- local mock backend
+function mockRpc(op, args) {
+  const vids = (n, p) => Array.from({ length: n }, (_, i) => ({ id: 'M7lc1UVf-VE', title: `${p} video number ${i + 1} with a fairly long title to test clamping`, channel: 'Mock Channel', length: '12:34', views: '1.2M views', age: '3 days ago', thumb: 'https://i.ytimg.com/vi/M7lc1UVf-VE/hqdefault.jpg' }));
+  const ch = [{ id: 'UCHnyfMqiRRG1u-2MsSQLbXA', name: 'Veritasium', handle: '@veritasium', subscribers: '21.5M subscribers', thumb: '' }];
+  window.__mockFollowed = window.__mockFollowed || [];
+  const out = {
+    feed: () => ({ channels: window.__mockFollowed, videos: window.__mockFollowed.length ? vids(12, 'Feed') : [] }),
+    search: () => ({ videos: vids(16, args.q) }),
+    channel: () => ({ videos: vids(8, 'Channel') }),
+    searchChannels: () => ({ channels: ch }),
+    follow: () => ({ channels: (window.__mockFollowed = [...window.__mockFollowed.filter((c) => c.id !== args.channel.id), args.channel]) }),
+    unfollow: () => ({ channels: (window.__mockFollowed = window.__mockFollowed.filter((c) => c.id !== args.channel.id)) }),
+    ping: () => ({}),
+  }[op];
+  return new Promise((r) => setTimeout(() => r(out ? out() : {}), 300));
 }
 </script>
 </body>
